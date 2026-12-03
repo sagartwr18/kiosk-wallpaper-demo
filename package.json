@@ -1,0 +1,14 @@
+{
+  "name": "kiosk-artform-wallpaper-demo",
+  "version": "1.0.0",
+  "description": "Wireless Kiosk to LED Screen Artform Wallpaper Client Demo",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "selfsigned": "^2.4.1",
+    "ws": "^8.18.0"
+  }
+}

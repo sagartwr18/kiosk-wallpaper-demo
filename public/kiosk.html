@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Wallpaper Kiosk</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b0c10;
+      color: #fff;
+      height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .view {
+      display: none;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+    .view.active { display: flex; }
+
+    /* Start Overlay */
+    .start-overlay {
+      position: fixed;
+      inset: 0;
+      background: #0b0c10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px;
+      text-align: center;
+      z-index: 50;
+    }
+    .primary-btn {
+      background: linear-gradient(135deg, #ff5e2b, #e03412);
+      color: #fff;
+      border: none;
+      padding: 15px 32px;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 24px rgba(255, 69, 34, 0.35);
+    }
+    .primary-btn:active { transform: scale(0.97); }
+    .primary-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Camera View */
+    .cam-wrap {
+      position: relative;
+      flex: 1;
+      background: #000;
+      overflow: hidden;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    video.mirrored { transform: scaleX(-1); }
+
+    .flip-btn {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      z-index: 5;
+    }
+    .shutter-bar {
+      position: absolute;
+      bottom: 28px;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: center;
+      z-index: 5;
+    }
+    .shutter-btn {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      border: 4px solid #fff;
+      background: #ff4522;
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+    }
+    .shutter-btn:active { transform: scale(0.92); }
+
+    /* Style Selection View */
+    .style-view {
+      padding: 18px 16px 22px;
+      justify-content: space-between;
+      align-items: center;
+      background: radial-gradient(circle at top, #1b1d26 0%, #0b0c10 75%);
+      overflow-y: auto;
+      gap: 12px;
+    }
+    .captured-thumb {
+      width: min(44vw, 180px);
+      aspect-ratio: 3 / 4;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+      flex-shrink: 0;
+    }
+    .captured-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .title-block { text-align: center; }
+    .title-block h2 { font-size: 20px; font-weight: 800; }
+    .title-block p { font-size: 13px; color: #a1a1aa; margin-top: 4px; }
+
+    .styles-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      width: 100%;
+      max-width: 420px;
+    }
+    .style-card {
+      background: #161822;
+      border: 2px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+    .style-card.selected {
+      border-color: #ff5e2b;
+      background: rgba(255, 94, 43, 0.14);
+      transform: translateY(-2px);
+    }
+    .style-card img {
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      object-fit: cover;
+      border-radius: 10px;
+      background: #090a0e;
+    }
+    .preview-anime { filter: saturate(1.55) contrast(1.15) brightness(1.06); }
+    .preview-fantasy { filter: saturate(1.8) contrast(1.2) hue-rotate(-18deg) brightness(1.04); }
+    .preview-popart { filter: contrast(2.1) saturate(2.5) hue-rotate(32deg); }
+    .style-card span {
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .actions-row {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      max-width: 420px;
+    }
+    .secondary-btn {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 14px 18px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Generating View */
+    .gen-view {
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      text-align: center;
+      gap: 18px;
+      background: radial-gradient(circle at center, #201218 0%, #090a0e 70%);
+    }
+    .spinner {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      border: 4px solid rgba(255, 255, 255, 0.12);
+      border-top-color: #ff5e2b;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .progress-track {
+      width: 100%;
+      max-width: 300px;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #ff5e2b, #ffb347);
+      border-radius: 999px;
+    }
+
+    /* Result View */
+    .result-view {
+      padding: 20px 16px 24px;
+      align-items: center;
+      justify-content: space-between;
+      background: radial-gradient(circle at top, #1b1d26 0%, #0b0c10 75%);
+      gap: 14px;
+    }
+    .final-preview {
+      flex: 1;
+      max-height: 64vh;
+      aspect-ratio: 3 / 4;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2px solid #ff5e2b;
+      box-shadow: 0 12px 40px rgba(255, 94, 43, 0.25);
+    }
+    .final-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  </style>
+</head>
+<body>
+  <div class="start-overlay" id="startOverlay">
+    <h2 style="font-size: 22px;">Create Your AI Wallpaper</h2>
+    <p style="color: #a1a1aa; font-size: 14px; max-width: 280px;">
+      Tap below to open the kiosk camera and transform your photo.
+    </p>
+    <button class="primary-btn" id="startBtn">Start Kiosk Camera</button>
+    <p id="errMsg" style="color: #f87171; font-size: 13px; display: none;"></p>
+  </div>
+
+  <!-- Step 1: Camera -->
+  <div class="view active" id="viewCamera">
+    <div class="cam-wrap">
+      <video id="localVideo" autoplay playsinline muted class="mirrored"></video>
+      <button class="flip-btn" id="flipBtn">Flip Cam</button>
+      <div class="shutter-bar">
+        <button class="shutter-btn" id="shutterBtn">Click<br/>Photo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Choose 1 of 3 Artforms -->
+  <div class="view style-view" id="viewStyle">
+    <div class="captured-thumb">
+      <img id="origThumb" alt="Your Picture" />
+    </div>
+
+    <div class="title-block">
+      <h2>Create your AI Wallpaper</h2>
+      <p>Choose a Style</p>
+    </div>
+
+    <div class="styles-grid">
+      <div class="style-card selected" data-style="anime">
+        <img id="prevAnime" class="preview-anime" alt="Anime" />
+        <span>Anime</span>
+      </div>
+      <div class="style-card" data-style="fantasy">
+        <img id="prevFantasy" class="preview-fantasy" alt="Fantasy" />
+        <span>Fantasy</span>
+      </div>
+      <div class="style-card" data-style="popart">
+        <img id="prevPopart" class="preview-popart" alt="Pop Art" />
+        <span>Pop Art</span>
+      </div>
+    </div>
+
+    <div class="actions-row">
+      <button class="secondary-btn" id="retakeBtn">Retake</button>
+      <button class="primary-btn" id="generateBtn" style="flex: 1;">Generate</button>
+    </div>
+  </div>
+
+  <!-- Step 3: Generating (5-7s) -->
+  <div class="view gen-view" id="viewGenerating">
+    <div class="spinner"></div>
+    <h2 style="font-size: 20px;">Creating Your Wallpaper...</h2>
+    <p id="genStepText" style="color: #ffb347; font-size: 14px;">Analyzing portrait...</p>
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </div>
+
+  <!-- Step 4: Final Result -->
+  <div class="view result-view" id="viewResult">
+    <div style="text-align: center;">
+      <h2 style="font-size: 19px;">Your Wallpaper is Live!</h2>
+      <p style="font-size: 12px; color: #a1a1aa; margin-top: 2px;">Check the big screen or scan the QR code</p>
+    </div>
+
+    <div class="final-preview">
+      <img id="finalImg" alt="Generated Wallpaper" />
+    </div>
+
+    <div class="actions-row">
+      <a class="secondary-btn" id="downloadLink" download style="text-decoration: none; text-align: center;">Download</a>
+      <button class="primary-btn" id="newPhotoBtn" style="flex: 1;">New Photo</button>
+    </div>
+  </div>
+
+  <script>
+    const startOverlay = document.getElementById('startOverlay');
+    const startBtn = document.getElementById('startBtn');
+    const errMsg = document.getElementById('errMsg');
+    const localVideo = document.getElementById('localVideo');
+    const flipBtn = document.getElementById('flipBtn');
+    const shutterBtn = document.getElementById('shutterBtn');
+
+    const viewCamera = document.getElementById('viewCamera');
+    const viewStyle = document.getElementById('viewStyle');
+    const viewGenerating = document.getElementById('viewGenerating');
+    const viewResult = document.getElementById('viewResult');
+
+    const origThumb = document.getElementById('origThumb');
+    const prevAnime = document.getElementById('prevAnime');
+    const prevFantasy = document.getElementById('prevFantasy');
+    const prevPopart = document.getElementById('prevPopart');
+    const styleCards = document.querySelectorAll('.style-card');
+    const retakeBtn = document.getElementById('retakeBtn');
+    const generateBtn = document.getElementById('generateBtn');
+
+    const genStepText = document.getElementById('genStepText');
+    const progressFill = document.getElementById('progressFill');
+    const finalImg = document.getElementById('finalImg');
+    const downloadLink = document.getElementById('downloadLink');
+    const newPhotoBtn = document.getElementById('newPhotoBtn');
+
+    let ws = null;
+    let stream = null;
+    let facingMode = 'user';
+    let currentSessionId = null;
+    let selectedStyle = 'anime';
+    let genTimer = null;
+
+    function showView(viewEl) {
+      [viewCamera, viewStyle, viewGenerating, viewResult].forEach((v) => v.classList.remove('active'));
+      viewEl.classList.add('active');
+    }
+
+    function connectWS() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${location.host}${location.search}`);
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: 'register', role: 'kiosk' }));
+      };
+      ws.onclose = () => setTimeout(connectWS, 1500);
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+
+        if (msg.type === 'captured') {
+          currentSessionId = msg.sessionId;
+          origThumb.src = msg.originalUrl;
+          prevAnime.src = msg.originalUrl;
+          prevFantasy.src = msg.originalUrl;
+          prevPopart.src = msg.originalUrl;
+          shutterBtn.disabled = false;
+          showView(viewStyle);
+        } else if (msg.type === 'generating') {
+          startGeneratingAnimation(msg.durationMs || 6000);
+          showView(viewGenerating);
+        } else if (msg.type === 'generated') {
+          if (genTimer) clearInterval(genTimer);
+          finalImg.src = msg.finalUrl;
+          downloadLink.href = msg.downloadUrl;
+          showView(viewResult);
+        }
+      };
+    }
+
+    function startGeneratingAnimation(durationMs) {
+      if (genTimer) clearInterval(genTimer);
+      progressFill.style.transition = 'none';
+      progressFill.style.width = '0%';
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          progressFill.style.transition = `width ${durationMs}ms linear`;
+          progressFill.style.width = '100%';
+        });
+      });
+
+      const steps = [
+        'Analyzing portrait features...',
+        'Applying artistic style layers...',
+        'Refining lighting & color depth...',
+        'Finalizing HD wallpaper...',
+      ];
+      let idx = 0;
+      genStepText.textContent = steps[0];
+      genTimer = setInterval(() => {
+        idx = Math.min(steps.length - 1, idx + 1);
+        genStepText.textContent = steps[idx];
+      }, Math.floor(durationMs / steps.length));
+    }
+
+    async function startCamera() {
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode, width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false,
+      });
+      localVideo.srcObject = stream;
+      localVideo.classList.toggle('mirrored', facingMode === 'user');
+      await localVideo.play();
+    }
+
+    startBtn.addEventListener('click', async () => {
+      try {
+        await startCamera();
+        connectWS();
+        startOverlay.style.display = 'none';
+      } catch (err) {
+        errMsg.style.display = 'block';
+        errMsg.textContent = `Camera error: ${err.message}`;
+      }
+    });
+
+    flipBtn.addEventListener('click', async () => {
+      facingMode = facingMode === 'user' ? 'environment' : 'user';
+      await startCamera();
+    });
+
+    shutterBtn.addEventListener('click', () => {
+      if (!stream || localVideo.readyState < 2 || !ws || ws.readyState !== 1) return;
+      shutterBtn.disabled = true;
+
+      const capCanvas = document.createElement('canvas');
+      capCanvas.width = localVideo.videoWidth || 960;
+      capCanvas.height = localVideo.videoHeight || 1280;
+      const ctx = capCanvas.getContext('2d');
+      if (facingMode === 'user') {
+        ctx.translate(capCanvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(localVideo, 0, 0, capCanvas.width, capCanvas.height);
+
+      const imageData = capCanvas.toDataURL('image/jpeg', 0.9);
+      ws.send(JSON.stringify({ type: 'capture', imageData }));
+    });
+
+    styleCards.forEach((card) => {
+      card.addEventListener('click', () => {
+        styleCards.forEach((c) => c.classList.remove('selected'));
+        card.classList.add('selected');
+        selectedStyle = card.dataset.style;
+      });
+    });
+
+    generateBtn.addEventListener('click', () => {
+      if (!currentSessionId || !ws || ws.readyState !== 1) return;
+      ws.send(JSON.stringify({
+        type: 'generate',
+        sessionId: currentSessionId,
+        style: selectedStyle,
+      }));
+    });
+
+    function resetToCamera() {
+      currentSessionId = null;
+      shutterBtn.disabled = false;
+      showView(viewCamera);
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'reset' }));
+      }
+    }
+
+    retakeBtn.addEventListener('click', resetToCamera);
+    newPhotoBtn.addEventListener('click', resetToCamera);
+  </script>
+</body>
+</html>

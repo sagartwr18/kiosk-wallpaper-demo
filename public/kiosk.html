@@ -280,15 +280,15 @@
 
     <div class="styles-grid">
       <div class="style-card selected" data-style="anime">
-        <img id="prevAnime" class="preview-anime" alt="Anime" />
+        <img id="prevAnime" src="/samples/anime.webp" alt="Anime" />
         <span>Anime</span>
       </div>
       <div class="style-card" data-style="fantasy">
-        <img id="prevFantasy" class="preview-fantasy" alt="Fantasy" />
+        <img id="prevFantasy" src="/samples/fantasy.webp" alt="Fantasy" />
         <span>Fantasy</span>
       </div>
       <div class="style-card" data-style="popart">
-        <img id="prevPopart" class="preview-popart" alt="Pop Art" />
+        <img id="prevPopart" src="/samples/popart.webp" alt="Pop Art" />
         <span>Pop Art</span>
       </div>
     </div>
@@ -378,9 +378,6 @@
         if (msg.type === 'captured') {
           currentSessionId = msg.sessionId;
           origThumb.src = msg.originalUrl;
-          prevAnime.src = msg.originalUrl;
-          prevFantasy.src = msg.originalUrl;
-          prevPopart.src = msg.originalUrl;
           shutterBtn.disabled = false;
           showView(viewStyle);
         } else if (msg.type === 'generating') {

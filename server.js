@@ -56,17 +56,17 @@ AVOID: heavy black outlines, exaggerated big-eye chibi look, distorted or asymme
 
 OUTPUT: One finished illustration only, not a collage or a before/after.`,
 
-  fantasy: `Transform this photo into a luminous high-fantasy digital painting with rich painterly brushwork and cinematic rim lighting. Keep the face rendered with smooth, soft, lifelike painterly shading, sharp detail on the eyes, and warm glowing highlights. Clothing is subtly reimagined with elegant ornate fantasy fabric details and soft metallic embroidery in deep sapphire, emerald, and warm gold. Hair keeps its exact style, catching soft golden and ethereal blue rim light along the strands.
+  fantasy: `Transform this photo into a breathtaking, richly detailed high-fantasy digital concept-art painting. Render the face with smooth, luminous painterly shading, expressive catchlights in the eyes, and dramatic dual-tone lighting—warm golden-amber glow on one side and cool ethereal cyan-violet rim light along the hair and jawline—so it clearly looks like fine fantasy illustration rather than a raw photograph. Transform the person's clothing into regal enchanted fantasy attire with richly textured velvet, flowing layered fabric, and intricate metallic gold and silver filigree embroidery at the collar and shoulders. Hair keeps its exact style, infused with soft wind-swept strands catching magical golden and cyan light.
 
-Background: an enchanted twilight atmosphere of swirling cosmic mist, soft aurora light rays, and floating golden embers and bioluminescent sparkles. Keep the background softer and less busy directly behind the head so the face stands out clearly. Mood: magical, epic, and refined.
+Background: a cinematic enchanted twilight realm with volumetric moonlit god-rays, deep indigo and teal atmospheric depth, swirling luminous nebula mist, glowing arcane light particles, and floating golden embers. Keep the area directly behind the head softly diffused so the face stands out with sharp clarity. Mood: magical, majestic, and awe-inspiring.
 
 IDENTITY LOCK: Use the uploaded photo as the strict reference. Keep the exact face shape, eyes, eyebrows, nose, lips, skin tone, hairstyle, facial hair, expression, and head angle. The person must be instantly recognizable. Do not beautify, slim, age, or change ethnicity.
 
 FRAMING: Vertical 9:16 portrait. Head and shoulders, subject centered, face fully visible, with breathing room around the head. Keep the left and right edges free of important detail so it works as a phone wallpaper and a small rounded back-display.
 
-QUALITY: High resolution, sharp focus on the face and eyes, rich harmonious lighting, visible fine painterly texture, smooth blending.
+QUALITY: High resolution, sharp focus on the face and eyes, rich jewel-toned contrast, visible fine painterly brushwork, cinematic fantasy lighting.
 
-AVOID: distorted or asymmetrical face, changed hairstyle, heavy armor covering the neck or face, text, watermark, logos, frames, borders, photorealistic skin pores, muddy or dull colors.
+AVOID: looking like an unedited photo with a dark filter, distorted or asymmetrical face, changed hairstyle, helmets or armor covering the neck or face, text, watermark, logos, frames, borders, photorealistic skin pores, muddy or washed-out colors.
 
 OUTPUT: One finished illustration only, not a collage or a before/after.`,
 
@@ -256,6 +256,7 @@ const MIME_TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
 };
 

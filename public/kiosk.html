@@ -114,18 +114,45 @@
       gap: 12px;
     }
     .captured-thumb {
-      width: min(44vw, 180px);
+      position: relative;
+      width: min(42vw, 172px);
       aspect-ratio: 3 / 4;
       border-radius: 16px;
       overflow: hidden;
       border: 2px solid rgba(255, 255, 255, 0.18);
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
       flex-shrink: 0;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.15s, box-shadow 0.2s;
+    }
+    .captured-thumb.selected {
+      border-color: #ff5e2b;
+      box-shadow: 0 10px 30px rgba(255, 94, 43, 0.35);
+      transform: translateY(-2px);
     }
     .captured-thumb img {
       width: 100%;
       height: 100%;
       object-fit: cover;
+    }
+    .orig-badge {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(11, 12, 16, 0.78);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .captured-thumb.selected .orig-badge {
+      background: #ff5e2b;
+      border-color: #ff5e2b;
     }
 
     .title-block { text-align: center; }
@@ -163,9 +190,6 @@
       border-radius: 10px;
       background: #090a0e;
     }
-    .preview-anime { filter: saturate(1.55) contrast(1.15) brightness(1.06); }
-    .preview-fantasy { filter: saturate(1.8) contrast(1.2) hue-rotate(-18deg) brightness(1.04); }
-    .preview-popart { filter: contrast(2.1) saturate(2.5) hue-rotate(32deg); }
     .style-card span {
       font-size: 12px;
       font-weight: 700;
@@ -267,28 +291,29 @@
     </div>
   </div>
 
-  <!-- Step 2: Choose 1 of 3 Artforms -->
+  <!-- Step 2: Choose Original or 1 of 3 Artforms -->
   <div class="view style-view" id="viewStyle">
-    <div class="captured-thumb">
+    <div class="captured-thumb" id="origCard" role="button" tabindex="0" title="Tap to use Original photo">
       <img id="origThumb" alt="Your Picture" />
+      <span class="orig-badge">Original</span>
     </div>
 
     <div class="title-block">
       <h2>Create your AI Wallpaper</h2>
-      <p>Choose a Style</p>
+      <p>Choose a Style (or tap Original)</p>
     </div>
 
     <div class="styles-grid">
       <div class="style-card selected" data-style="anime">
-        <img id="prevAnime" src="/samples/anime.webp" alt="Anime" />
+        <img src="/samples/anime.webp" alt="Anime" />
         <span>Anime</span>
       </div>
       <div class="style-card" data-style="fantasy">
-        <img id="prevFantasy" src="/samples/fantasy.webp" alt="Fantasy" />
+        <img src="/samples/fantasy.webp" alt="Fantasy" />
         <span>Fantasy</span>
       </div>
       <div class="style-card" data-style="popart">
-        <img id="prevPopart" src="/samples/popart.webp" alt="Pop Art" />
+        <img src="/samples/popart.webp" alt="Pop Art" />
         <span>Pop Art</span>
       </div>
     </div>
@@ -313,7 +338,7 @@
   <div class="view result-view" id="viewResult">
     <div style="text-align: center;">
       <h2 style="font-size: 19px;">Your Wallpaper is Live!</h2>
-      <p style="font-size: 12px; color: #a1a1aa; margin-top: 2px;">Check the big screen or scan the QR code</p>
+      <p style="font-size: 12px; color: #a1a1aa; margin-top: 2px;">Check the Back Display or scan the QR code</p>
     </div>
 
     <div class="final-preview">
@@ -339,10 +364,8 @@
     const viewGenerating = document.getElementById('viewGenerating');
     const viewResult = document.getElementById('viewResult');
 
+    const origCard = document.getElementById('origCard');
     const origThumb = document.getElementById('origThumb');
-    const prevAnime = document.getElementById('prevAnime');
-    const prevFantasy = document.getElementById('prevFantasy');
-    const prevPopart = document.getElementById('prevPopart');
     const styleCards = document.querySelectorAll('.style-card');
     const retakeBtn = document.getElementById('retakeBtn');
     const generateBtn = document.getElementById('generateBtn');
@@ -379,12 +402,14 @@
           currentSessionId = msg.sessionId;
           origThumb.src = msg.originalUrl;
           shutterBtn.disabled = false;
+          generateBtn.disabled = false;
           showView(viewStyle);
         } else if (msg.type === 'generating') {
-          startGeneratingAnimation(msg.durationMs || 6000);
+          startGeneratingAnimation(msg.durationMs || 5500);
           showView(viewGenerating);
         } else if (msg.type === 'generated') {
           if (genTimer) clearInterval(genTimer);
+          generateBtn.disabled = false;
           finalImg.src = msg.finalUrl;
           downloadLink.href = msg.downloadUrl;
           showView(viewResult);
@@ -462,16 +487,28 @@
       ws.send(JSON.stringify({ type: 'capture', imageData }));
     });
 
+    function selectStyle(style) {
+      selectedStyle = style;
+      origCard.classList.toggle('selected', style === 'original');
+      styleCards.forEach((c) => c.classList.toggle('selected', c.dataset.style === style));
+      generateBtn.textContent = style === 'original' ? 'Show on Display' : 'Generate';
+    }
+
+    origCard.addEventListener('click', () => selectStyle('original'));
+    origCard.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectStyle('original');
+      }
+    });
+
     styleCards.forEach((card) => {
-      card.addEventListener('click', () => {
-        styleCards.forEach((c) => c.classList.remove('selected'));
-        card.classList.add('selected');
-        selectedStyle = card.dataset.style;
-      });
+      card.addEventListener('click', () => selectStyle(card.dataset.style));
     });
 
     generateBtn.addEventListener('click', () => {
       if (!currentSessionId || !ws || ws.readyState !== 1) return;
+      generateBtn.disabled = true;
       ws.send(JSON.stringify({
         type: 'generate',
         sessionId: currentSessionId,
@@ -482,6 +519,8 @@
     function resetToCamera() {
       currentSessionId = null;
       shutterBtn.disabled = false;
+      generateBtn.disabled = false;
+      selectStyle('anime');
       showView(viewCamera);
       if (ws && ws.readyState === 1) {
         ws.send(JSON.stringify({ type: 'reset' }));

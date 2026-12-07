@@ -101,15 +101,23 @@ function getLocalIPs() {
 function getOrCreateCert() {
   const keyPath = path.join(CERT_DIR, 'key.pem');
   const certPath = path.join(CERT_DIR, 'cert.pem');
+  const ips = getLocalIPs();
 
   if (fs.existsSync(keyPath) && fs.existsSync(certPath)) {
-    return {
-      key: fs.readFileSync(keyPath, 'utf8'),
-      cert: fs.readFileSync(certPath, 'utf8'),
-    };
+    try {
+      const certPem = fs.readFileSync(certPath, 'utf8');
+      const { X509Certificate } = require('crypto');
+      const san = new X509Certificate(certPem).subjectAltName || '';
+      const hasAllIps = ips.every((ip) => san.includes(`IP Address:${ip}`));
+      if (hasAllIps) {
+        return {
+          key: fs.readFileSync(keyPath, 'utf8'),
+          cert: certPem,
+        };
+      }
+    } catch {}
   }
 
-  const ips = getLocalIPs();
   const altNames = [
     { type: 2, value: 'localhost' },
     { type: 7, ip: '127.0.0.1' },
@@ -280,12 +288,29 @@ const serverHandler = (req, res) => {
     const parts = urlPath.slice('/download/'.length).split('/');
     const sessionId = (parts[0] || '').replace(/[^a-zA-Z0-9_-]/g, '');
     const style = (parts[1] || 'fantasy').replace(/[^a-zA-Z0-9_-]/g, '');
-    const filePath = path.join(SESSIONS_DIR, sessionId, `final_${style}.jpg`);
+    const fileName = style === 'original' ? 'original.jpg' : `final_${style}.jpg`;
+    const filePath = path.join(SESSIONS_DIR, sessionId, fileName);
     if (fs.existsSync(filePath)) {
+      const stat = fs.statSync(filePath);
+      const fd = fs.openSync(filePath, 'r');
+      const head = Buffer.alloc(12);
+      fs.readSync(fd, head, 0, 12, 0);
+      fs.closeSync(fd);
+
+      let contentType = 'image/jpeg';
+      let ext = 'jpg';
+      if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) {
+        contentType = 'image/png';
+        ext = 'png';
+      } else if (head.slice(0, 4).toString('ascii') === 'RIFF' && head.slice(8, 12).toString('ascii') === 'WEBP') {
+        contentType = 'image/webp';
+        ext = 'webp';
+      }
+
       res.writeHead(200, {
-        'Content-Type': 'image/jpeg',
-        'Content-Disposition': `attachment; filename="wallpaper_${style}.jpg"`,
-        'Content-Length': fs.statSync(filePath).size,
+        'Content-Type': contentType,
+        'Content-Disposition': `attachment; filename="wallpaper_${style}.${ext}"`,
+        'Content-Length': stat.size,
       });
       fs.createReadStream(filePath).pipe(res);
       return;
@@ -333,6 +358,19 @@ const wss = new WebSocketServer({ server, maxPayload: 20 * 1024 * 1024 });
 // Room-isolated clients: keyed by Wi-Fi public IP (or optional ?room=xyz)
 const rooms = new Map();
 
+function isPrivateOrLocalIp(ip) {
+  if (!ip) return false;
+  if (ip === '::1' || ip === '127.0.0.1' || ip === 'localhost') return true;
+  if (ip.startsWith('fe80:') || ip.startsWith('fc') || ip.startsWith('fd')) return true;
+  if (ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('169.254.')) return true;
+  const m = /^172\.(\d+)\./.exec(ip);
+  if (m) {
+    const second = Number(m[1]);
+    return second >= 16 && second <= 31;
+  }
+  return false;
+}
+
 function getClientRoomKey(req) {
   try {
     const parsed = new URL(req.url || '/', 'http://localhost');
@@ -343,11 +381,15 @@ function getClientRoomKey(req) {
   } catch {}
 
   const fwd = req.headers['x-forwarded-for'];
-  let ip = (typeof fwd === 'string' && fwd.length > 0)
+  const hasForwarded = typeof fwd === 'string' && fwd.length > 0;
+  let ip = hasForwarded
     ? fwd.split(',')[0].trim()
     : (req.socket.remoteAddress || 'unknown');
 
   if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+  if (!hasForwarded && isPrivateOrLocalIp(ip)) {
+    return 'local';
+  }
   if (ip === '::1' || ip === '127.0.0.1') ip = 'localhost';
   return `ip:${ip}`;
 }
@@ -382,6 +424,10 @@ wss.on('connection', (ws, req) => {
   ws.role = null;
   ws.roomKey = getClientRoomKey(req);
   ws.reqHost = req.headers.host || null;
+  const fwdProto = req.headers['x-forwarded-proto'];
+  ws.reqProto = (typeof fwdProto === 'string' && fwdProto.length > 0)
+    ? fwdProto.split(',')[0].trim()
+    : (USE_HTTP ? 'http' : 'https');
   const room = getRoom(ws.roomKey);
 
   ws.on('message', async (raw) => {
@@ -427,38 +473,43 @@ wss.on('connection', (ws, req) => {
       const style = msg.style.replace(/[^a-zA-Z0-9_-]/g, '');
       const sessionDir = path.join(SESSIONS_DIR, sessionId);
       const originalPath = path.join(sessionDir, 'original.jpg');
-      const finalPath = path.join(sessionDir, `final_${style}.jpg`);
+      const isOriginal = style === 'original';
+      const finalFileName = isOriginal ? 'original.jpg' : `final_${style}.jpg`;
+      const finalPath = path.join(sessionDir, finalFileName);
 
       if (!fs.existsSync(originalPath)) return;
 
-      const minDurationMs = 5500; // 5-7 seconds experience
+      const minDurationMs = isOriginal ? 400 : 5500; // 5-7 seconds experience for AI styles
       broadcastRoom(ws.roomKey, { type: 'generating', sessionId, style, durationMs: minDurationMs });
 
       const startedAt = Date.now();
       let usedFallback = false;
 
-      try {
-        await generateWithGemini(originalPath, finalPath, style);
-      } catch (err) {
-        usedFallback = true;
-        console.error('\n==================== [GEMINI API ERROR] ====================');
-        console.error(`  Style:  ${style.toUpperCase()} | Model: ${GEMINI_MODEL}`);
-        console.error(`  Error:  ${err.message}`);
-        console.error(`  Action: Falling back to local art_engine.py`);
-        console.error('============================================================\n');
+      if (!isOriginal) {
         try {
-          await runArtEngineFallback(['generate', originalPath, sessionDir, style]);
-        } catch (fbErr) {
-          console.error('[Fallback] Local engine failed, using original:', fbErr.message);
-          fs.copyFileSync(originalPath, finalPath);
+          await generateWithGemini(originalPath, finalPath, style);
+        } catch (err) {
+          usedFallback = true;
+          console.error('\n==================== [GEMINI API ERROR] ====================');
+          console.error(`  Style:  ${style.toUpperCase()} | Model: ${GEMINI_MODEL}`);
+          console.error(`  Error:  ${err.message}`);
+          console.error(`  Action: Falling back to local art_engine.py`);
+          console.error('============================================================\n');
+          try {
+            await runArtEngineFallback(['generate', originalPath, sessionDir, style]);
+          } catch (fbErr) {
+            console.error('[Fallback] Local engine failed, using original:', fbErr.message);
+            fs.copyFileSync(originalPath, finalPath);
+          }
         }
       }
 
       const ips = getLocalIPs();
       const hostIp = ips.length ? ips[0] : 'localhost';
-      const baseOrigin = USE_HTTP && ws.reqHost
-        ? `https://${ws.reqHost}`
-        : `https://${hostIp}:${PORT}`;
+      const isLocalHostHeader = !ws.reqHost || /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(ws.reqHost);
+      const baseOrigin = USE_HTTP && !isLocalHostHeader
+        ? `${ws.reqProto}://${ws.reqHost}`
+        : `${ws.reqProto}://${hostIp}:${PORT}`;
       const downloadUrl = `${baseOrigin}/download/${sessionId}/${style}`;
       const qrDataUrl = await QRCode.toDataURL(downloadUrl, {
         width: 240,
@@ -475,7 +526,7 @@ wss.on('connection', (ws, req) => {
           sessionId,
           style,
           usedFallback,
-          finalUrl: `/sessions/${sessionId}/final_${style}.jpg`,
+          finalUrl: `/sessions/${sessionId}/${finalFileName}`,
           qrDataUrl,
           downloadUrl,
         });
